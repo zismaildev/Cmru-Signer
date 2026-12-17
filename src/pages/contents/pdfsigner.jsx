@@ -7,6 +7,7 @@ import { pdfjs } from "react-pdf";
 import { Rnd } from "react-rnd";
 import dynamic from "next/dynamic";
 import fontkit from "@pdf-lib/fontkit";
+import { useSession } from "next-auth/react";
 
 const Document = dynamic(() => import("react-pdf").then((mod) => mod.Document), { ssr: false });
 const Page = dynamic(() => import("react-pdf").then((mod) => mod.Page), { ssr: false });
@@ -17,12 +18,14 @@ export const title = [
 ];
 
 export default function PdfWatermarkImg() {
+    const { data: session } = useSession();
     const [pdfFile, setPdfFile] = useState(null);
     const [watermarkedPdf, setWatermarkedPdf] = useState(null);
     const [numPages, setNumPages] = useState(null);
     const [watermarkContent, setWatermarkContent] = useState("Sample Watermark");
     const [signature, setSignature] = useState(null);
-    const [userName] = useState("ณัฐพงษ์ ปันธิยะ");
+    const [userName, setUserName] = useState("");
+    const [role, setRole] = useState("");
     const currentDate = new Date().toLocaleDateString("th-TH", { year: "numeric", month: "long", day: "numeric" });
     const [position, setPosition] = useState({ x: 50, y: 50 });
     const [pdfSize, setPdfSize] = useState({ width: null, height: null });
@@ -31,7 +34,13 @@ export default function PdfWatermarkImg() {
 
     useEffect(() => {
         pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.js`;
-    }, []);
+
+        if (session) {
+            setUserName(`${session.user.firstname} ${session.user.lastname}`);
+            setRole(session.user.role);
+            setSignature(session.user.signature);
+        }
+    }, [session]);
 
     const handleFileUpload = (event) => {
         const file = event.target.files[0];
@@ -71,39 +80,41 @@ export default function PdfWatermarkImg() {
 
             pages.forEach((page) => {
                 const textSize = 14;
-                const titleWidth = thaiFont.widthOfTextAtSize(watermarkTitle, textSize);
-                const contentWidth = thaiFont.widthOfTextAtSize(watermarkContent, textSize);
 
-                if (!isNaN(position.y) && !isNaN(height)) {
-                    page.drawText(watermarkTitle, {
-                        x: position.x,
-                        y: height - position.y,
-                        size: 16,
-                        font: thaiFont,
-                        color: rgb(0, 0, 1),
-                        fontWeight: 'bold',
-                    });
-                    page.drawText(watermarkContent, {
-                        x: position.x,
-                        y: height - position.y - 20,
-                        size: textSize,
-                        font: thaiFont,
-                        color: rgb(0, 0, 1),
-                    });
-                    page.drawImage(signatureImage, {
-                        x: position.x,
-                        y: height - position.y - 45,
-                        width: signatureDims.width,
-                        height: signatureDims.height,
-                    });
-                    page.drawText(`${userName}\n${currentDate}`, {
-                        x: position.x,
-                        y: height - position.y - 20 - signatureDims.height - 20,
-                        size: textSize,
-                        font: thaiFont,
-                        color: rgb(0, 0, 1),
-                    });
-                }
+                // Use Rnd position and size for stamping
+                const stampX = position.x;
+                const stampY = height - position.y;
+                const stampWidth = 200; // Rnd width
+                const stampHeight = 150; // Rnd height
+
+                page.drawText(watermarkTitle, {
+                    x: stampX,
+                    y: stampY,
+                    size: 16,
+                    font: thaiFont,
+                    color: rgb(0, 0, 1),
+                    fontWeight: 'bold',
+                });
+                page.drawText(watermarkContent, {
+                    x: stampX,
+                    y: stampY - 20,
+                    size: textSize,
+                    font: thaiFont,
+                    color: rgb(0, 0, 1),
+                });
+                page.drawImage(signatureImage, {
+                    x: stampX,
+                    y: stampY - 45,
+                    width: signatureDims.width,
+                    height: signatureDims.height,
+                });
+                page.drawText(`${userName}\n${role}\n${currentDate}`, {
+                    x: stampX,
+                    y: stampY - 20 - signatureDims.height - 20,
+                    size: textSize,
+                    font: thaiFont,
+                    color: rgb(0, 0, 1),
+                });
             });
         }
 
@@ -114,8 +125,8 @@ export default function PdfWatermarkImg() {
     return (
         <div>
             <Head>
-                <title>Zismail Shop</title>
-                <meta name="description" content="Zismail Shop: Minecraft and FiveM server setups, website development, and bug fixing services." />
+                <title>Digital CMRU</title>
+                <meta name="description" content="ระบบลงนามเอกสารออนไลน์ สำนักดิจิทัล มหาวิทยาลัยราชภัฏเชียงใหม่ หน้าลงนาม" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
                 <link rel="icon" href="/favicon.ico" />
             </Head>
@@ -136,7 +147,11 @@ export default function PdfWatermarkImg() {
                                         <label className="text-blue-700 p-1">{watermarkTitle}</label>
                                         <div className="text-blue-700 p-1">{watermarkContent}</div>
                                         {signature && <img src={signature} alt="Signature" className="w-full h-auto" />}
-                                        <div className="mt-2 text-sm text-blue-700">{userName}<br />{currentDate}</div>
+                                        <div className="mt-2 text-sm text-blue-700">
+                                            {userName}<br />
+                                            {role}<br />
+                                            {currentDate}
+                                        </div>
                                     </div>
                                 </Rnd>
                             </>

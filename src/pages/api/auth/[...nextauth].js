@@ -1,51 +1,64 @@
 import NextAuth from "next-auth";
-import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { MongoClient } from "mongodb";
-import { MongoDBAdapter } from "@next-auth/mongodb-adapter";
 
-const clientPromise = MongoClient.connect(process.env.MONGODB_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-}).then((client) => client);
+let client;
+async function connectToDatabase() {
+  if (!client) {
+    client = new MongoClient(process.env.MONGODB_URI);
+    await client.connect();
+  }
+  return client.db();
+}
 
 export default NextAuth({
+  secret: process.env.NEXTAUTH_SECRET,
   providers: [
-    CredentialsProvider({
-      name: "Credentials",
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
-      },
-      authorize: async (credentials) => {
-        const client = await clientPromise;
-        const usersCollection = client.db().collection("users");
-
-        const user = await usersCollection.findOne({
-          email: credentials.email,
-        });
-
-        if (user && user.password === credentials.password) {
-          return { email: user.email };
-        } else {
-          return null;
-        }
-      },
-    }),
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
     }),
   ],
-  adapter: MongoDBAdapter(clientPromise),
-  secret: process.env.NEXTAUTH_SECRET,
-  session: {
-    jwt: true,
-  },
-  jwt: {
-    secret: process.env.JWT_SECRET,
-  },
-  pages: {
-    signIn: "/auth/signin",
+  callbacks: {
+    async signIn({ user }) {
+      const db = await connectToDatabase();
+      const usersCollection = db.collection("users");
+
+      // Check if user already exists
+      const existingUser = await usersCollection.findOne({ email: user.email });
+      if (!existingUser) {
+        // Insert new user
+        await usersCollection.insertOne({
+          username: user.name,
+          firstname: null,
+          lastname: null,
+          email: user.email,
+          role: null,
+          image: user.image,
+          signature: null,
+          createdAt: new Date(),
+        });
+      }
+      return true;
+    },
+    async session({ session, token }) {
+      const db = await connectToDatabase();
+      const usersCollection = db.collection("users");
+
+      // Fetch the user's details from the database
+      const user = await usersCollection.findOne({ email: session.user.email });
+      session.user.firstname = user?.firstname || null; // Add firstname to session
+      session.user.lastname = user?.lastname || null;   // Add lastname to session
+      session.user.role = user?.role || null;           // Add role to session
+      session.user.id = token.sub;                      // Add user ID to session
+      session.accessToken = token.accessToken;          // Add accessToken to session
+      return session;
+    },
+    async jwt({ token, account, user }) {
+      if (account) {
+        token.accessToken = account.access_token; // Save accessToken in JWT
+      }
+      return token;
+    },
   },
 });
