@@ -15,7 +15,7 @@
     "fontkit": "^2.0.4",
     "framer-motion": "^12.4.4",
     "mongodb": "^7.9.0",
-    "mysql2": "^3.23.1",
+    "mysql2": "^3.25.0",
     "next": "latest",
     "next-auth": "^4.24.15",
     "pdf-lib": "^1.17.1",
